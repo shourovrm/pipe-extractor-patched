@@ -198,7 +198,12 @@ public class YoutubeSearchExtractor extends YoutubeBaseSearchExtractor {
                 }
             } else if (item.has("shortsLockupViewModel")) {
                 collector.commit(new YoutubeShortsInfoItemExtractor(
-                        item.getObject("shortsLockupViewModel")));
+                        item.getObject("shortsLockupViewModel")) {
+                    @Override
+                    public String getUploaderName() {
+                        return "YouTube Shorts";
+                    }
+                });
             } else if (item.has("reelShelfRenderer")) {
                 // Shorts shelf section (older SERP shape): without this branch every short
                 // YouTube groups into a reel shelf is silently dropped. Upstream 5.5.0 already

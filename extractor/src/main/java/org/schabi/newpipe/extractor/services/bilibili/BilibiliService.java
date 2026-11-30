@@ -12,7 +12,7 @@ import org.schabi.newpipe.extractor.channel.ChannelTabExtractor;
 import org.schabi.newpipe.extractor.comments.CommentsExtractor;
 import org.schabi.newpipe.extractor.downloader.Response;
 import org.schabi.newpipe.extractor.exceptions.ExtractionException;
-import org.schabi.newpipe.extractor.exceptions.ReCaptchaException;
+import org.schabi.newpipe.extractor.exceptions.AntiBotException;
 import org.schabi.newpipe.extractor.kiosk.KioskList;
 import org.schabi.newpipe.extractor.linkhandler.LinkHandler;
 import org.schabi.newpipe.extractor.linkhandler.LinkHandlerFactory;
@@ -167,7 +167,7 @@ public class BilibiliService extends StreamingService {
         Response response;
         try {
             response = getDownloader().post(url, headers, null);
-        } catch (ReCaptchaException e) {
+        } catch (AntiBotException e) {
             throw new IOException(e);
         }
         JsonObject data = Objects.requireNonNull(JsonParser.object().from(response.responseBody()).getObject("data"), "data");
@@ -223,7 +223,7 @@ public class BilibiliService extends StreamingService {
             Response response;
             try {
                 response = getDownloader().get(FETCH_COOKIE_URL, getUserAgentHeaders(WWW_REFERER));
-            } catch (ReCaptchaException e) {
+            } catch (AntiBotException e) {
                 throw new IOException(e);
             }
             JsonObject data;
@@ -272,9 +272,18 @@ public class BilibiliService extends StreamingService {
         final LinkedHashMap<String, List<String>> headers = new LinkedHashMap<>();
         headers.put("User-Agent", Collections.singletonList(DeviceForger.requireRandomDevice().getUserAgent()));
         if (originalUrl != null) {
-            String referer = "https://" + Utils.stringToURL(originalUrl).getHost() + "/";
-            if (!Arrays.asList(WWW_REFERER, SPACE_REFERER, LIVE_REFERER).contains(referer)) {
-                referer = WWW_REFERER;
+            String referer = WWW_REFERER;
+            if (originalUrl.startsWith("http://") || originalUrl.startsWith("https://")) {
+                try {
+                    String host = Utils.stringToURL(originalUrl).getHost();
+                    if (host != null) {
+                        String testReferer = "https://" + host + "/";
+                        if (Arrays.asList(WWW_REFERER, SPACE_REFERER, LIVE_REFERER).contains(testReferer)) {
+                            referer = testReferer;
+                        }
+                    }
+                } catch (MalformedURLException ignored) {
+                }
             }
             headers.put("Referer", Collections.singletonList(referer));
         }
