@@ -1053,15 +1053,31 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             watchDataCache.streamType = streamType;
             return true;
         }
+        final String poToken = mintEmbeddedPoToken(videoId);
         extractDirectFormatsFromArray(videoId, streamingData.getArray("formats"), cpn,
-                EnumSet.of(ItagItem.ItagType.VIDEO));
+                EnumSet.of(ItagItem.ItagType.VIDEO), poToken);
         extractDirectFormatsFromArray(videoId, streamingData.getArray("adaptiveFormats"), cpn,
-                EnumSet.of(ItagItem.ItagType.AUDIO, ItagItem.ItagType.VIDEO_ONLY));
+                EnumSet.of(ItagItem.ItagType.AUDIO, ItagItem.ItagType.VIDEO_ONLY), poToken);
         if (playerCaptionsTracklistRenderer == null) {
             playerCaptionsTracklistRenderer = response.getObject("captions")
                     .getObject("playerCaptionsTracklistRenderer");
         }
         return !cachedVideoOnlyStreams.isEmpty();
+    }
+
+    /**
+     * A PO token for the embedded player's media URLs. Since 2026-11 YouTube (as an experiment)
+     * wants one bound to the video id on WEB_EMBEDDED_PLAYER formats; without it googlevideo
+     * serves about the first minute and then answers 403. Null when no minter is registered.
+     */
+    @Nullable
+    private static String mintEmbeddedPoToken(@Nonnull final String videoId) {
+        final java.util.function.Function<String, YoutubePoTokenResult> poTokenResolver =
+                NewPipe.getYoutubePoTokenResolver();
+        if (poTokenResolver == null) {
+            return null;
+        }
+        return poTokenResolver.apply(videoId).getPlayerPoToken();
     }
 
     @Nonnull
@@ -1157,7 +1173,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
         if (configuredStreamingData != null) {
             extractDirectFormatsFromArray(
                     videoId, configuredStreamingData.getArray(ADAPTIVE_FORMATS), configuredCpn,
-                    EnumSet.allOf(ItagItem.ItagType.class));
+                    EnumSet.allOf(ItagItem.ItagType.class), null);
         }
         Collections.sort(cachedAudioStreams,
                 Comparator.comparingInt(AudioStream::getBitrate).reversed());
@@ -1166,7 +1182,8 @@ public class YoutubeStreamExtractor extends StreamExtractor {
     private void extractDirectFormatsFromArray(@Nonnull final String videoId,
                                                @Nullable final JsonArray formats,
                                                @Nonnull final String cpn,
-                                               @Nonnull final Set<ItagItem.ItagType> allowedTypes)
+                                               @Nonnull final Set<ItagItem.ItagType> allowedTypes,
+                                               @Nullable final String poToken)
             throws ParsingException {
         if (formats == null) {
             return;
@@ -1195,6 +1212,11 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             }
         }
         deobfuscateDirectUrls(videoId, itags);
+        if (poToken != null) {
+            for (final ItagInfo info : itags) {
+                info.setContent(info.getContent() + "&pot=" + poToken);
+            }
+        }
         for (final ItagInfo info : itags) {
             final ItagItem item = info.getItagItem();
             if (item.itagType == ItagItem.ItagType.AUDIO) {
@@ -1251,7 +1273,7 @@ public class YoutubeStreamExtractor extends StreamExtractor {
             return;
         }
         extractDirectFormatsFromArray(videoId, androidReelFormats, androidReelCpn,
-                EnumSet.of(ItagItem.ItagType.VIDEO));
+                EnumSet.of(ItagItem.ItagType.VIDEO), null);
     }
 
     private CancellableCall fetchAndroidReelMuxedFormats(
